@@ -1,7 +1,12 @@
 // Package route keeps a rider's stops in the order they have to be visited.
 //
 // A route is held in due order, so a new stop goes in at the one position that
-// keeps it that way.
+// keeps it that way. Making room for it means moving every stop from that
+// position onwards one place to the right, and that has to be done from the back
+// of the slice towards the front: walking forwards writes each stop over the one
+// it has not read yet, which smears whatever sat at the insertion point over the
+// whole tail and loses the last stop entirely. The standard way is copy, which
+// handles overlapping slices for you.
 package route
 
 import (
@@ -59,6 +64,9 @@ func (r Route) Where(stop model.Stop) int {
 }
 
 // Insert puts a stop into the route at the position that keeps it in due order.
+//
+// Room is made by moving the tail one place to the right with copy, which reads
+// the overlapping range correctly whichever way it overlaps.
 func (r Route) Insert(stop model.Stop) (Route, error) {
 	if stop.OrderID == "" {
 		return Route{}, errs.New(errs.CodeBadRequest, "insert a stop with no order")
@@ -75,11 +83,8 @@ func (r Route) Insert(stop model.Stop) (Route, error) {
 	at := r.Where(stop)
 
 	stops := make([]model.Stop, len(r.Stops)+1)
-	copy(stops, r.Stops)
-	// Make room by pushing the tail one place along.
-	for i := at; i < len(stops)-1; i++ {
-		stops[i+1] = stops[i]
-	}
+	copy(stops, r.Stops[:at])
+	copy(stops[at+1:], r.Stops[at:])
 	stops[at] = stop
 
 	return Route{RiderID: r.RiderID, Stops: stops}, nil
@@ -147,6 +152,9 @@ func (r Route) Labels() []string {
 }
 
 // Duplicates counts the stops that appear more than once.
+//
+// A route built by inserting stops one at a time never has any: every insert adds
+// exactly one stop and moves the others, it does not copy them.
 func (r Route) Duplicates() int {
 	seen := map[string]int{}
 	for _, stop := range r.Stops {
