@@ -74,13 +74,13 @@ func (r Route) Insert(stop model.Stop) (Route, error) {
 
 	at := r.Where(stop)
 
+	// Put the stops before the gap in place, then the new one, then the tail.
+	// The tail is copied from the source so a stop is never read back after it
+	// has been written over — pushing it forward one slot at a time does that.
 	stops := make([]model.Stop, len(r.Stops)+1)
-	copy(stops, r.Stops)
-	// Make room by pushing the tail one place along.
-	for i := at; i < len(stops)-1; i++ {
-		stops[i+1] = stops[i]
-	}
+	copy(stops[:at], r.Stops[:at])
 	stops[at] = stop
+	copy(stops[at+1:], r.Stops[at:])
 
 	return Route{RiderID: r.RiderID, Stops: stops}, nil
 }
